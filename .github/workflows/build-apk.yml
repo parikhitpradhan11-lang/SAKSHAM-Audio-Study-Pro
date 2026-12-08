@@ -1,12 +1,7 @@
-
 name: Build SAKSHAM Android APK
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'SAKSHAM_Complete_Pro_Source_Voice_Fix.zip'
-      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
@@ -14,7 +9,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
-
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -34,29 +28,45 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Verify Android SDK Manager
+      - name: Find Android SDK Manager
+        id: sdk
+        shell: bash
         run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          test -x "$SDKMANAGER"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager was not found under $ANDROID_HOME/cmdline-tools"
+            exit 1
+          fi
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
           "$SDKMANAGER" --version
 
-      - name: Accept Android licenses
+      - name: Accept Android SDK licenses
+        shell: bash
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
 
       - name: Install Android SDK packages
+        shell: bash
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Extract source ZIP
+      - name: Locate and extract voice-fix ZIP
+        shell: bash
         run: |
+          ZIP_FILE="$(find . -maxdepth 1 -type f -name 'SAKSHAM_Complete_Pro_Source_Voice_Fix*.zip' -print -quit)"
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Voice-fix ZIP not found in repository root."
+            echo "Expected a file named SAKSHAM_Complete_Pro_Source_Voice_Fix*.zip"
+            exit 1
+          fi
+          echo "Using $ZIP_FILE"
           mkdir -p source
-          unzip -q SAKSHAM_Complete_Pro_Source_Voice_Fix.zip -d source
+          unzip -q "$ZIP_FILE" -d source
 
-      - name: Verify source
+      - name: Verify source files
         run: |
           test -f source/saksham_complete_pro/package.json
           test -f source/saksham_complete_pro/capacitor.config.json
@@ -74,7 +84,7 @@ jobs:
         working-directory: source/saksham_complete_pro
         run: npx cap add android
 
-      - name: Sync Android plugins
+      - name: Sync native voice plugins
         working-directory: source/saksham_complete_pro
         run: npx cap sync android
 
@@ -90,3 +100,4 @@ jobs:
           name: SAKSHAM-Android-Voice-Fix-APK
           path: source/saksham_complete_pro/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          
