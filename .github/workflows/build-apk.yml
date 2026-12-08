@@ -1,4 +1,3 @@
-
 name: Build SAKSHAM Android APK
 
 on:
@@ -33,13 +32,22 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools, platforms;android-35, build-tools;35.0.0'
           accept-android-sdk-licenses: true
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Extract updated source ZIP
         run: |
           mkdir -p source
           unzip -q SAKSHAM_Complete_Pro_Source_Voice_Fix.zip -d source
+
+      - name: Verify source files
+        run: |
+          test -f source/saksham_complete_pro/package.json
+          test -f source/saksham_complete_pro/capacitor.config.json
+          test -f source/saksham_complete_pro/app.js
 
       - name: Install dependencies
         working-directory: source/saksham_complete_pro
@@ -53,7 +61,7 @@ jobs:
         working-directory: source/saksham_complete_pro
         run: npx cap add android
 
-      - name: Sync native plugins
+      - name: Sync native voice plugins
         working-directory: source/saksham_complete_pro
         run: npx cap sync android
 
@@ -69,3 +77,4 @@ jobs:
           name: SAKSHAM-Android-Voice-Fix-APK
           path: source/saksham_complete_pro/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          
