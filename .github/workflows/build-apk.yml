@@ -26,70 +26,56 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
-      - name: Find Android SDK Manager
-        id: sdk
+      - name: Accept Android SDK licenses & install packages
         shell: bash
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager was not found under $ANDROID_HOME/cmdline-tools"
-            exit 1
-          fi
-          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
-          "$SDKMANAGER" --version
-
-      - name: Accept Android SDK licenses
-        shell: bash
-        run: |
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-
-      - name: Install Android SDK packages
-        shell: bash
-        run: |
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Locate and extract voice-fix ZIP
+      - name: Locate and extract ZIP
         shell: bash
         run: |
-          ZIP_FILE="$(find . -maxdepth 1 -type f -name 'SAKSHAM_Complete_Pro_Source_Voice_Fix*.zip' -print -quit)"
+          ZIP_FILE="$(find . -maxdepth 1 -iname 'SAKSHAM_Complete_Pro_Source_Voice_Fix*.zip' -print -quit)"
           if [ -z "$ZIP_FILE" ]; then
-            echo "Voice-fix ZIP not found in repository root."
-            echo "Expected a file named SAKSHAM_Complete_Pro_Source_Voice_Fix*.zip"
+            echo "Error: ZIP file nahi mili! Repository root mein files hain:"
+            ls -la
             exit 1
           fi
-          echo "Using $ZIP_FILE"
           mkdir -p source
           unzip -q "$ZIP_FILE" -d source
+          
+          # Automatic project directory dhoondhna jahan package.json hai
+          PKG_PATH="$(find source -name 'package.json' -maxdepth 3 -print -quit)"
+          if [ -z "$PKG_PATH" ]; then
+            echo "Error: ZIP ke andar package.json nahi mila!"
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$PKG_PATH")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project directory mili: $PROJECT_DIR"
 
-      - name: Verify source files
+      - name: Install dependencies and build web app
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          test -f source/saksham_complete_pro/package.json
-          test -f source/saksham_complete_pro/capacitor.config.json
-          test -f source/saksham_complete_pro/app.js
+          npm install --legacy-peer-deps
+          npm run build
 
-      - name: Install dependencies
-        working-directory: source/saksham_complete_pro
-        run: npm install
-
-      - name: Build web app
-        working-directory: source/saksham_complete_pro
-        run: npm run build
-
-      - name: Add Android platform
-        working-directory: source/saksham_complete_pro
-        run: npx cap add android
-
-      - name: Sync native voice plugins
-        working-directory: source/saksham_complete_pro
-        run: npx cap sync android
+      - name: Setup and sync Android platform
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
 
       - name: Build APK
-        working-directory: source/saksham_complete_pro/android
+        working-directory: ${{ env.PROJECT_DIR }}/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
@@ -98,5 +84,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: SAKSHAM-Android-Voice-Fix-APK
-          path: source/saksham_complete_pro/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
