@@ -3,9 +3,8 @@ name: Build SAKSHAM Android APK
 on:
   workflow_dispatch:
   push:
-    paths:
-      - 'SAKSHAM_Complete_Pro_Source_Voice_Fix.zip'
-      - '.github/workflows/build-apk.yml'
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -16,6 +15,7 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,57 +23,33 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
-      - name: Locate and install Android SDK packages
-        shell: bash
+      - name: Prepare Capacitor Web App
         run: |
-          set -euo pipefail
-          SDKMANAGER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager was not found in the preinstalled Android SDK"
-            exit 1
-          fi
-          echo "Using sdkmanager: $SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-          echo "$ANDROID_SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          mkdir -p www
+          cp index.html www/index.html
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "SAKSHAM Study Pro" "com.saksham.studypro" --web-dir www
+          npx cap add android
 
-      - name: Extract source ZIP
-        shell: bash
+      - name: Add Mic & Audio Permissions
         run: |
-          set -euo pipefail
-          test -f SAKSHAM_Complete_Pro_Source_Voice_Fix.zip
-          mkdir -p source
-          unzip -q SAKSHAM_Complete_Pro_Source_Voice_Fix.zip -d source
-          test -f source/saksham_complete_pro/package.json
-          test -f source/saksham_complete_pro/www/index.html
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          sed -i 's/<application/<uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <application/' "$MANIFEST"
 
-      - name: Install dependencies
-        working-directory: source/saksham_complete_pro
-        run: npm install
-
-      - name: Build web assets
-        working-directory: source/saksham_complete_pro
-        run: npm run build
-
-      - name: Add Android platform
-        working-directory: source/saksham_complete_pro
-        run: npx cap add android
-
-      - name: Sync Capacitor plugins
-        working-directory: source/saksham_complete_pro
+      - name: Sync Android Project
         run: npx cap sync android
 
-      - name: Build debug APK
-        working-directory: source/saksham_complete_pro/android
+      - name: Build Debug APK
+        working-directory: android
         shell: bash
         run: |
           chmod +x gradlew
@@ -82,6 +58,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: SAKSHAM-Android-Voice-Fix-APK
-          path: source/saksham_complete_pro/android/app/build/outputs/apk/debug/app-debug.apk
+          name: SAKSHAM-Study-Pro-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
