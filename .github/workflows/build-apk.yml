@@ -1,3 +1,4 @@
+
 name: Build SAKSHAM Android APK
 
 on:
@@ -13,9 +14,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
       - name: Checkout source
@@ -32,11 +30,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK packages
-        run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses
-          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools, platforms;android-35, build-tools;35.0.0'
+          accept-android-sdk-licenses: true
 
       - name: Extract updated source ZIP
         run: |
@@ -55,7 +53,7 @@ jobs:
         working-directory: source/saksham_complete_pro
         run: npx cap add android
 
-      - name: Sync native Android plugins
+      - name: Sync native plugins
         working-directory: source/saksham_complete_pro
         run: npx cap sync android
 
@@ -71,4 +69,3 @@ jobs:
           name: SAKSHAM-Android-Voice-Fix-APK
           path: source/saksham_complete_pro/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          
