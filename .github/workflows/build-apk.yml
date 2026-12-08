@@ -2,6 +2,10 @@ name: Build SAKSHAM Android APK
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'SAKSHAM_Complete_Pro_Source_Voice_Fix.zip'
+      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
@@ -12,70 +16,65 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-
     steps:
-      - name: Checkout source
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 20
 
-      - name: Setup Java
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
 
-      - name: Accept Android SDK licenses & install packages
+      - name: Locate and install Android SDK packages
         shell: bash
         run: |
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-
-      - name: Locate and extract ZIP
-        shell: bash
-        run: |
-          ZIP_FILE="$(find . -maxdepth 1 -iname 'SAKSHAM_Complete_Pro_Source_Voice_Fix*.zip' -print -quit)"
-          if [ -z "$ZIP_FILE" ]; then
-            echo "Error: ZIP file nahi mili! Repository root mein files hain:"
-            ls -la
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager was not found in the preinstalled Android SDK"
             exit 1
           fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          echo "$ANDROID_SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+
+      - name: Extract source ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f SAKSHAM_Complete_Pro_Source_Voice_Fix.zip
           mkdir -p source
-          unzip -q "$ZIP_FILE" -d source
-          
-          # Automatic project directory dhoondhna jahan package.json hai
-          PKG_PATH="$(find source -name 'package.json' -maxdepth 3 -print -quit)"
-          if [ -z "$PKG_PATH" ]; then
-            echo "Error: ZIP ke andar package.json nahi mila!"
-            exit 1
-          fi
-          PROJECT_DIR="$(dirname "$PKG_PATH")"
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project directory mili: $PROJECT_DIR"
+          unzip -q SAKSHAM_Complete_Pro_Source_Voice_Fix.zip -d source
+          test -f source/saksham_complete_pro/package.json
+          test -f source/saksham_complete_pro/www/index.html
 
-      - name: Install dependencies and build web app
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          npm install --legacy-peer-deps
-          npm run build
+      - name: Install dependencies
+        working-directory: source/saksham_complete_pro
+        run: npm install
 
-      - name: Setup and sync Android platform
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          if [ ! -d "android" ]; then
-            npx cap add android
-          fi
-          npx cap sync android
+      - name: Build web assets
+        working-directory: source/saksham_complete_pro
+        run: npm run build
 
-      - name: Build APK
-        working-directory: ${{ env.PROJECT_DIR }}/android
+      - name: Add Android platform
+        working-directory: source/saksham_complete_pro
+        run: npx cap add android
+
+      - name: Sync Capacitor plugins
+        working-directory: source/saksham_complete_pro
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: source/saksham_complete_pro/android
+        shell: bash
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
@@ -84,5 +83,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: SAKSHAM-Android-Voice-Fix-APK
-          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          path: source/saksham_complete_pro/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
