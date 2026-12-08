@@ -1,3 +1,4 @@
+
 name: Build SAKSHAM Android APK
 
 on:
@@ -14,6 +15,10 @@ jobs:
   build:
     runs-on: ubuntu-24.04
 
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -29,21 +34,29 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          accept-android-sdk-licenses: true
+      - name: Verify Android SDK Manager
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --version
+
+      - name: Accept Android licenses
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
 
       - name: Install Android SDK packages
         run: |
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
-      - name: Extract updated source ZIP
+      - name: Extract source ZIP
         run: |
           mkdir -p source
           unzip -q SAKSHAM_Complete_Pro_Source_Voice_Fix.zip -d source
 
-      - name: Verify source files
+      - name: Verify source
         run: |
           test -f source/saksham_complete_pro/package.json
           test -f source/saksham_complete_pro/capacitor.config.json
@@ -61,7 +74,7 @@ jobs:
         working-directory: source/saksham_complete_pro
         run: npx cap add android
 
-      - name: Sync native voice plugins
+      - name: Sync Android plugins
         working-directory: source/saksham_complete_pro
         run: npx cap sync android
 
@@ -77,4 +90,3 @@ jobs:
           name: SAKSHAM-Android-Voice-Fix-APK
           path: source/saksham_complete_pro/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          
